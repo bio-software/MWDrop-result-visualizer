@@ -40,6 +40,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 - Never change or delete existing MWDROP files. Only the `renders/` folder may be written there.
 - Red = predicted, blue = reference. Do not use these colours for anything else.
+- The macromolecule is a coloured cartoon only. No surface around it: the user asked to remove it.
 - Always look at rendered pictures after changing `render.py`; try a small case (4U5M) and a large
   complex (2CV5).
 - Git: short commit messages; never mention Claude as co-author.

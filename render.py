@@ -18,6 +18,10 @@ MIN_WATER_RADIUS_PX = 9   # keeps waters visible on large complexes
 LABEL_SIZE = 24
 RED, BLUE = (214, 30, 30), (25, 70, 220)
 DARK = (30, 30, 30)
+# Macromolecule colours: nothing close to the red and blue of the waters.
+CHAIN_COLOURS = ("0x3DA35D", "0xF2B134", "0x9B72CF", "0x2FB5AC", "0xB5C334",
+                 "0xC98B4B", "0xD68FD6", "0x7A8F6A")
+GRADIENT = "0x2FB5AC 0x3DA35D 0xB5C334 0xF2B134 0xC98B4B"  # single chain, start to end
 
 
 # --- geometry -----------------------------------------------------------------
@@ -92,13 +96,22 @@ def load_molecule(cmd, structure):
     return np.array([a.coord for a in atoms]), np.array([a.vdw for a in atoms])
 
 
+def colour_molecule(cmd):
+    """One colour per chain, or a gradient along the chain if there is only one."""
+    chains = cmd.get_chains("mol")
+    if len(chains) == 1:
+        cmd.spectrum("resi", GRADIENT, "mol")
+        return
+    for i, chain in enumerate(chains):
+        cmd.color(CHAIN_COLOURS[i % len(CHAIN_COLOURS)], f"mol and chain '{chain}'")
+
+
 def style_scene(cmd, pairs, water_radius):
     settings = {
-        "orthoscopic": 1, "field_of_view": FIELD_OF_VIEW, "antialias": 1,
+        "orthoscopic": 1, "field_of_view": FIELD_OF_VIEW, "antialias": 2,
         "ray_opaque_background": 1, "ray_shadows": 0, "ambient": 0.35, "specular": 0.15,
         "depth_cue": 1, "ray_trace_fog": 1, "fog_start": 0.45,
         "cartoon_ring_mode": 3, "cartoon_ladder_mode": 1, "cartoon_fancy_helices": 1,
-        "transparency": 0.55, "surface_quality": 0,
         "dash_gap": 0.12, "dash_length": 0.15, "dash_radius": water_radius * 0.18,
         "dash_color": "black",
     }
@@ -106,11 +119,8 @@ def style_scene(cmd, pairs, water_radius):
         cmd.set(key, value)
     cmd.bg_color("white")
     cmd.hide("everything")
-    cmd.set_color("mol_grey", [0.72, 0.74, 0.76])
-    cmd.color("mol_grey", "mol")
+    colour_molecule(cmd)
     cmd.show("cartoon", "mol")
-    cmd.show("surface", "mol")
-    cmd.set("surface_color", "grey90", "mol")
     for name, colour in (("pred_red", RED), ("ref_blue", BLUE)):
         cmd.set_color(name, [c / 255 for c in colour])
     for i, pair in enumerate(pairs):

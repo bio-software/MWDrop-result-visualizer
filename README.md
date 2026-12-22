@@ -41,6 +41,8 @@ to choose another.
   reference B-factor below 30.
 - A pair is drawn only if both waters are in the near half of the molecule and no atom of the
   macromolecule covers them. The caption says how many of the matched pairs are visible.
+- The macromolecule is a cartoon with one colour per chain (the 8 colours repeat after that), or a
+  gradient from start to end if it has a single chain.
 - Other predictions, unmatched reference waters, ligands and ions are not drawn.
 
 ## Test
