@@ -6,6 +6,16 @@ matched to, and the distance between them in Å. Each 1920×1080 picture shows o
 on the side facing the camera. The molecule is turned between pictures, so you can pick the
 best view.
 
+## Examples
+
+Protein (2O9S):
+
+![2O9S: predicted and reference waters around a protein](examples/2O9S_IDa_030.png)
+
+DNA (4U5M):
+
+![4U5M: predicted and reference waters around DNA](examples/4U5M_IDa_330.png)
+
 ## Install
 
 Needs Python 3.11+ (no separate PyMOL installation).
@@ -28,6 +38,7 @@ Give it the MWDROP output folder of one macromolecule:
 | `--list` | `IDa` | MobyWat match list: `IDa`, `IDe`, `POS`, `MER`, or `all` |
 | `--count` | `12` | Pictures per list (1–30), spread over 360° |
 | `--out` | `<path>/renders` | Output folder |
+| `--no-caption` | off | Leave out the legend and result line at the bottom |
 
 Output goes to `<out>/<list>/`: `4U5M_IDa_030.png` is the view at 30°, and `pairs.csv` lists the
 pairs shown in each picture. Running again replaces the earlier pictures of that list.
@@ -41,8 +52,8 @@ to choose another.
   reference B-factor below 30.
 - A pair is drawn only if both waters are in the near half of the molecule and no atom of the
   macromolecule covers them. The caption says how many of the matched pairs are visible.
-- The macromolecule is a cartoon with one colour per chain (the 8 colours repeat after that), or a
-  gradient from start to end if it has a single chain.
+- The macromolecule is a pale lavender cartoon. Labels are the distances in Å, rounded to one
+  decimal; `pairs.csv` has three. A thin line marks the pair where a label could be misread.
 - Other predictions, unmatched reference waters, ligands and ions are not drawn.
 
 ## Test

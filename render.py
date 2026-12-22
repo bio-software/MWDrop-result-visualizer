@@ -15,13 +15,10 @@ MARGIN = 40               # px around the molecule
 FIELD_OF_VIEW = 20.0      # degrees; only sets the scale, the camera is orthographic
 WATER_RADIUS = 0.40       # A
 MIN_WATER_RADIUS_PX = 9   # keeps waters visible on large complexes
-LABEL_SIZE = 24
-RED, BLUE = (214, 30, 30), (25, 70, 220)
+LABEL_SIZE = 38
+RED, BLUE = (235, 62, 55), (48, 58, 155)
 DARK = (30, 30, 30)
-# Macromolecule colours: nothing close to the red and blue of the waters.
-CHAIN_COLOURS = ("0x3DA35D", "0xF2B134", "0x9B72CF", "0x2FB5AC", "0xB5C334",
-                 "0xC98B4B", "0xD68FD6", "0x7A8F6A")
-GRADIENT = "0x2FB5AC 0x3DA35D 0xB5C334 0xF2B134 0xC98B4B"  # single chain, start to end
+LAVENDER = (184, 184, 229)  # macromolecule
 
 
 # --- geometry -----------------------------------------------------------------
@@ -96,33 +93,21 @@ def load_molecule(cmd, structure):
     return np.array([a.coord for a in atoms]), np.array([a.vdw for a in atoms])
 
 
-def colour_molecule(cmd):
-    """One colour per chain, or a gradient along the chain if there is only one."""
-    chains = cmd.get_chains("mol")
-    if len(chains) == 1:
-        cmd.spectrum("resi", GRADIENT, "mol")
-        return
-    for i, chain in enumerate(chains):
-        cmd.color(CHAIN_COLOURS[i % len(CHAIN_COLOURS)], f"mol and chain '{chain}'")
-
-
 def style_scene(cmd, pairs, water_radius):
     settings = {
         "orthoscopic": 1, "field_of_view": FIELD_OF_VIEW, "antialias": 2,
-        "ray_opaque_background": 1, "ray_shadows": 0, "ambient": 0.35, "specular": 0.15,
-        "depth_cue": 1, "ray_trace_fog": 1, "fog_start": 0.45,
+        "ray_opaque_background": 1, "ray_shadows": 0, "ambient": 0.2, "specular": 0.15,
+        "depth_cue": 1, "ray_trace_fog": 1, "fog_start": 0.55,
         "cartoon_ring_mode": 3, "cartoon_ladder_mode": 1, "cartoon_fancy_helices": 1,
-        "dash_gap": 0.12, "dash_length": 0.15, "dash_radius": water_radius * 0.18,
-        "dash_color": "black",
     }
     for key, value in settings.items():
         cmd.set(key, value)
     cmd.bg_color("white")
     cmd.hide("everything")
-    colour_molecule(cmd)
     cmd.show("cartoon", "mol")
-    for name, colour in (("pred_red", RED), ("ref_blue", BLUE)):
+    for name, colour in (("mol_lavender", LAVENDER), ("pred_red", RED), ("ref_blue", BLUE)):
         cmd.set_color(name, [c / 255 for c in colour])
+    cmd.color("mol_lavender", "mol")
     for i, pair in enumerate(pairs):
         for prefix, xyz, colour in (("pred", pair.pred_xyz, "pred_red"),
                                     ("ref", pair.ref_xyz, "ref_blue")):
@@ -130,17 +115,13 @@ def style_scene(cmd, pairs, water_radius):
             cmd.pseudoatom(name, pos=list(xyz), vdw=water_radius, color=colour)
             cmd.hide("everything", name)
             cmd.show("spheres", name)
-        cmd.distance(f"dist{i}", f"pred{i}", f"ref{i}")
-        cmd.hide("labels", f"dist{i}")
 
 
 # --- labels ---------------------------------------------------------------------
 
 def load_font(size):
-    try:
-        return ImageFont.truetype("DejaVuSans-Bold.ttf", size)
-    except OSError:
-        return ImageFont.load_default(size)
+    """Pillow's bundled sans-serif (Arial-like), so pictures look the same everywhere."""
+    return ImageFont.load_default(size)
 
 
 def overlap(a, b):
@@ -186,7 +167,7 @@ def draw_labels(image, result, shown, pred_px, ref_px, radius_px):
     draw = ImageDraw.Draw(image)
     font = load_font(LABEL_SIZE)
     anchors = [tuple((pred_px[i] + ref_px[i]) / 2) for i in shown]
-    texts = [f"{result.pairs[i].distance:.2f} Å" for i in shown]
+    texts = [f"{result.pairs[i].distance:.1f}" for i in shown]
     sizes = [(draw.textlength(t, font=font) + 6, LABEL_SIZE + 4) for t in texts]
     waters = [(p[0] - radius_px, p[1] - radius_px, p[0] + radius_px, p[1] + radius_px)
               for i in shown for p in (pred_px[i], ref_px[i])]
@@ -202,7 +183,7 @@ def draw_labels(image, result, shown, pred_px, ref_px, radius_px):
             draw.line([tuple(start), end], fill=DARK, width=2)
     for text, box in zip(texts, boxes):
         draw.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), text, font=font,
-                  fill=DARK, anchor="mm", stroke_width=3, stroke_fill="white")
+                  fill="black", anchor="mm")
 
 
 def draw_caption(image, result, shown):
@@ -223,7 +204,7 @@ def draw_caption(image, result, shown):
 
 # --- main entry -------------------------------------------------------------------
 
-def render(result, out_dir, count):
+def render(result, out_dir, count, caption=True):
     """Write `count` PNGs and pairs.csv to out_dir/<list>; yields (file, pairs shown)."""
     folder = out_dir / result.list_name
     folder.mkdir(parents=True, exist_ok=True)
@@ -252,7 +233,7 @@ def render(result, out_dir, count):
                          if is_visible(pred_cam[i], atoms, radii)
                          and is_visible(ref_cam[i], atoms, radii)]
                 for i in range(len(result.pairs)):
-                    for prefix in ("pred", "ref", "dist"):
+                    for prefix in ("pred", "ref"):
                         (cmd.enable if i in shown else cmd.disable)(f"{prefix}{i}")
                 cmd.set_view(camera.pymol_view(angle))
                 file = folder / f"{stem}_{round(angle):03d}.png"
@@ -261,7 +242,8 @@ def render(result, out_dir, count):
                 image = Image.open(file).convert("RGB")
                 draw_labels(image, result, shown, camera.to_pixels(pred_cam),
                             camera.to_pixels(ref_cam), water_radius * camera.scale)
-                draw_caption(image, result, shown)
+                if caption:
+                    draw_caption(image, result, shown)
                 image.save(file, optimize=True)
                 for i in shown:
                     p = result.pairs[i]

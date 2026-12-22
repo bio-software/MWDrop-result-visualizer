@@ -24,6 +24,8 @@ def main():
                         help="pictures per list, spread over 360 degrees, 1-30 "
                              "(default: %(default)s, i.e. every 30 degrees)")
     parser.add_argument("--out", type=Path, help="output folder (default: <path>/renders)")
+    parser.add_argument("--no-caption", dest="caption", action="store_false",
+                        help="leave out the legend and result line at the bottom")
     args = parser.parse_args()
     out_dir = args.out or args.path / "renders"
 
@@ -36,7 +38,7 @@ def main():
             print(f"{result.name} {result.list_name}: {len(result.pairs)} matched pairs, "
                   f"SR {result.success_rate:.1f} %")
             print(f"  run:       {result.run_dir}\n  structure: {result.structure}", flush=True)
-            for file, shown in render(result, out_dir, args.count):
+            for file, shown in render(result, out_dir, args.count, args.caption):
                 print(f"  {file}  ({shown} pairs visible)", flush=True)
     except (InputError, OSError, ValueError) as error:
         sys.exit(f"ERROR: {error}")
