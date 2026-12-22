@@ -1,0 +1,14 @@
+REMARK Prediction list (ID-all-inclusive)
+REMARK B-factor column holds calculated mobility values.
+REMARK First frame #             :        1
+REMARK Last frame #              :     1000
+REMARK Distance limit (A)        :    3.500
+REMARK Prediction tolerance (A)  :    2.500
+REMARK Clustering tolerance (A)  :    1.000
+HETATM    1 OW   WAT     1      28.433  -1.523   1.325 56.50  0.00
+HETATM    2 OW   WAT     2      25.746  -1.634   0.151 50.40 10.82
+HETATM    3 OW   WAT     3      14.122   9.105  -6.789 49.80 11.88
+HETATM    4 OW   WAT     4       4.727   1.272  -5.801 48.50 14.18
+HETATM    5 OW   WAT     5      17.474   9.623  -1.654 45.20 20.04
+HETATM    6 OW   WAT     6      28.202   2.975  -1.484 45.10 20.21
+END
