@@ -25,6 +25,10 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
   picture; Pillow then draws the labels at positions computed by `Camera.to_pixels()`, which must
   stay in step with `Camera.pymol_view()` (covered by `test_projection_matches_pymol`).
 
+Visibility has two modes, both limited to the near half (the user chose this split): `is_visible()`
+hides waters behind any atom (protein only or nucleic acid only); `not_behind_cartoon()` hides only
+those the drawn cartoon covers, measured from rendered pixels (protein + nucleic acid complexes).
+
 ## MobyWat files (in the last iteration's folder, e.g. `<ID>_l5_int0_fin0.1/5/`)
 
 - `O_system_mt<LIST>.lst`: matches. Only rows with `x` in the last column count. MobyWat uses each

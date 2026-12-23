@@ -4,6 +4,8 @@ Camera space: x right, y up, z towards the viewer, origin at the molecule's cent
 """
 import csv
 import math
+import tempfile
+from pathlib import Path
 
 import numpy as np
 import pymol2
@@ -16,8 +18,10 @@ FIELD_OF_VIEW = 20.0      # degrees; only sets the scale, the camera is orthogra
 WATER_RADIUS = 0.40       # A
 MIN_WATER_RADIUS_PX = 9   # keeps waters visible on large complexes
 LABEL_SIZE = 38
+COMPLEX_LABEL_SIZE = 26   # complexes show more waters
 RED, BLUE = (235, 62, 55), (48, 58, 155)
 DARK = (30, 30, 30)
+MIN_UNCOVERED = 0.5       # share of a water that the cartoon must leave visible (complexes)
 LAVENDER = (184, 184, 229)  # macromolecule
 
 
@@ -117,6 +121,53 @@ def style_scene(cmd, pairs, water_radius):
             cmd.show("spheres", name)
 
 
+def is_complex(cmd):
+    """True if the molecule has both protein and nucleic acid."""
+    return all(cmd.count_atoms(f"mol and polymer.{kind}") for kind in ("protein", "nucleic"))
+
+
+def water_pixels(cmd, names):
+    """Pixels each water covers in the current view (half size), using flat unique colours."""
+    codes = np.array([(40 + i % 6 * 40, 40 + i // 6 % 6 * 40, 40 + i // 36 * 20)
+                      for i in range(len(names))])
+    flat = {"ambient": 1, "direct": 0, "reflect": 0, "specular": 0, "depth_cue": 0,
+            "ray_trace_fog": 0, "antialias": 0}
+    before = {key: cmd.get(key) for key in flat}
+    for key, value in flat.items():
+        cmd.set(key, value)
+    for i, (name, code) in enumerate(zip(names, codes)):
+        cmd.set_color(f"code{i}", [c / 255 for c in code])
+        cmd.color(f"code{i}", name)
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / "codes.png"
+        cmd.png(str(file), width=WIDTH // 2, height=HEIGHT // 2, ray=1, quiet=1)
+        pixels = np.asarray(Image.open(file).convert("RGB")).astype(int).reshape(-1, 3)
+    for key, value in before.items():
+        cmd.set(key, value)
+    for name in names:
+        cmd.color("pred_red" if name.startswith("pred") else "ref_blue", name)
+    return np.array([(np.abs(pixels - code).max(axis=1) <= 3).sum() for code in codes])
+
+
+def not_behind_cartoon(cmd, candidates):
+    """Those of the enabled pairs whose waters are both not covered by the drawn cartoon."""
+    if not candidates:
+        return []
+    names = [f"{prefix}{i}" for i in candidates for prefix in ("pred", "ref")]
+    with_cartoon = water_pixels(cmd, names)
+    cmd.disable("mol")
+    alone = water_pixels(cmd, names)  # less than a full disc if another water is in front
+    cmd.enable("mol")
+    uncovered = with_cartoon >= MIN_UNCOVERED * alone
+    return [i for k, i in enumerate(candidates) if uncovered[2 * k] and uncovered[2 * k + 1]]
+
+
+def enable_pairs(cmd, count, shown):
+    for i in range(count):
+        for prefix in ("pred", "ref"):
+            (cmd.enable if i in shown else cmd.disable)(f"{prefix}{i}")
+
+
 # --- labels ---------------------------------------------------------------------
 
 def load_font(size):
@@ -163,12 +214,12 @@ def place_labels(anchors, sizes, obstacles):
     return boxes
 
 
-def draw_labels(image, result, shown, pred_px, ref_px, radius_px):
+def draw_labels(image, result, shown, pred_px, ref_px, radius_px, size):
     draw = ImageDraw.Draw(image)
-    font = load_font(LABEL_SIZE)
+    font = load_font(size)
     anchors = [tuple((pred_px[i] + ref_px[i]) / 2) for i in shown]
     texts = [f"{result.pairs[i].distance:.1f}" for i in shown]
-    sizes = [(draw.textlength(t, font=font) + 6, LABEL_SIZE + 4) for t in texts]
+    sizes = [(draw.textlength(t, font=font) + 6, size + 4) for t in texts]
     waters = [(p[0] - radius_px, p[1] - radius_px, p[0] + radius_px, p[1] + radius_px)
               for i in shown for p in (pred_px[i], ref_px[i])]
     boxes = place_labels(anchors, sizes, waters)
@@ -218,6 +269,7 @@ def render(result, out_dir, count, caption=True):
         camera = Camera(coords, np.vstack([pred, ref]))
         water_radius = max(WATER_RADIUS, MIN_WATER_RADIUS_PX / camera.scale)
         style_scene(cmd, result.pairs, water_radius)
+        mixed = is_complex(cmd)
 
         for old in folder.glob(f"{stem}_[0-9][0-9][0-9].png"):
             old.unlink()
@@ -229,19 +281,24 @@ def render(result, out_dir, count, caption=True):
                 angle = 360 * k / count
                 atoms = camera.to_camera(coords, angle)
                 pred_cam, ref_cam = (camera.to_camera(w, angle) for w in (pred, ref))
-                shown = [i for i in range(len(result.pairs))
-                         if is_visible(pred_cam[i], atoms, radii)
-                         and is_visible(ref_cam[i], atoms, radii)]
-                for i in range(len(result.pairs)):
-                    for prefix in ("pred", "ref"):
-                        (cmd.enable if i in shown else cmd.disable)(f"{prefix}{i}")
                 cmd.set_view(camera.pymol_view(angle))
+                if mixed:
+                    shown = [i for i in range(len(result.pairs))
+                             if pred_cam[i][2] >= 0 and ref_cam[i][2] >= 0]
+                    enable_pairs(cmd, len(result.pairs), shown)
+                    shown = not_behind_cartoon(cmd, shown)
+                else:
+                    shown = [i for i in range(len(result.pairs))
+                             if is_visible(pred_cam[i], atoms, radii)
+                             and is_visible(ref_cam[i], atoms, radii)]
+                enable_pairs(cmd, len(result.pairs), shown)
                 file = folder / f"{stem}_{round(angle):03d}.png"
                 cmd.png(str(file), width=WIDTH, height=HEIGHT, ray=1, quiet=1)
 
                 image = Image.open(file).convert("RGB")
                 draw_labels(image, result, shown, camera.to_pixels(pred_cam),
-                            camera.to_pixels(ref_cam), water_radius * camera.scale)
+                            camera.to_pixels(ref_cam), water_radius * camera.scale,
+                            COMPLEX_LABEL_SIZE if mixed else LABEL_SIZE)
                 if caption:
                     draw_caption(image, result, shown)
                 image.save(file, optimize=True)

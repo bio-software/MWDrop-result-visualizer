@@ -50,8 +50,11 @@ to choose another.
 
 - Only pairs MobyWat counts as matches (`x` in the `.lst` file): distance below 1.5 Å and
   reference B-factor below 30.
-- A pair is drawn only if both waters are in the near half of the molecule and no atom of the
-  macromolecule covers them. The caption says how many of the matched pairs are visible.
+- A pair is drawn only if both waters are in the near half of the molecule and not hidden. The
+  caption says how many of the matched pairs are visible. "Hidden" depends on the molecule:
+  - protein only, or DNA/RNA only: any atom in front of the water, drawn or not, hides it;
+  - protein together with DNA/RNA: only the drawn cartoon hides it. This shows more waters, so
+    the labels are smaller.
 - The macromolecule is a pale lavender cartoon. Labels are the distances in Å, rounded to one
   decimal; `pairs.csv` has three. A thin line marks the pair where a label could be misread.
 - Other predictions, unmatched reference waters, ligands and ions are not drawn.

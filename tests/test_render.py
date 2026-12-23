@@ -7,7 +7,7 @@ import pymol2
 from PIL import Image
 
 import render as r
-from mobywat_files import load_result
+from mobywat_files import Pair, load_result
 
 DATA = Path(__file__).parent / "data" / "4U5M"
 
@@ -60,3 +60,32 @@ def test_render_end_to_end(tmp_path):
     assert not stale.exists()
     with open(tmp_path / "out/IDa/pairs.csv") as handle:
         assert len(list(csv.DictReader(handle))) == sum(n for _, n in images)
+
+
+def test_cartoon_covers_waters():
+    """Complexes: only what the drawn cartoon hides is dropped, not what atoms would hide."""
+    def pair(x, y, z):
+        return Pair(1, 1, 10.0, 0.5, (x, y, z), (x + 0.5, y, z))
+
+    with pymol2.PyMOL() as session:
+        cmd = session.cmd
+        cmd.fab("A" * 30, "mol", ss=1)
+        assert not r.is_complex(cmd)
+        coords = cmd.get_coords("mol")
+        camera = r.Camera(coords, np.empty((0, 3)))
+        # Waters in front of, behind and beside the helix, given in camera space.
+        places = [(0, 0, 9), (6, 0, -9), (0, 9, 0)]
+        pairs = [pair(*(camera.center + np.array(p) @ camera.axes)) for p in places]
+        r.style_scene(cmd, pairs, 0.4)
+        cmd.set("cartoon_loop_radius", 3)  # a solid tube without gaps
+        cmd.set_view(camera.pymol_view(0))
+        names = [f"pred{i}" for i in range(3)]
+        cmd.disable("ref*")
+        covered = r.water_pixels(cmd, names)
+        cmd.disable("mol")
+        alone = r.water_pixels(cmd, names)
+        assert alone.min() > 0.9 * np.pi * (0.4 * camera.scale / 2) ** 2
+        assert covered[0] == alone[0] and covered[2] == alone[2]
+        cmd.enable("mol")
+        cmd.enable("ref*")
+        assert r.not_behind_cartoon(cmd, [0, 1, 2]) == [0, 2]
